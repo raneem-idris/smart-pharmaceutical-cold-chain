@@ -30,8 +30,9 @@ TEMP_MAX_C = float(os.getenv("TEMP_MAX_C", "8.0"))
 # MQTT subscriber
 MQTT_HOST = os.getenv("MQTT_HOST", "localhost")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))          # 8883 when TLS is enabled
-MQTT_TOPIC = os.getenv("MQTT_TOPIC", "coldchain/+/telemetry")
+MQTT_TOPIC = os.getenv("MQTT_TOPIC", "warehouse/sensors")  # must match the topic published by your ESP32
 MQTT_USERNAME = os.getenv("MQTT_USERNAME") or None
 MQTT_PASSWORD = os.getenv("MQTT_PASSWORD") or None
 MQTT_TLS = os.getenv("MQTT_TLS", "false").lower() == "true"
 MQTT_CA_CERT = os.getenv("MQTT_CA_CERT") or None          # path to the broker CA certificate
+MQTT_DEVICE_ID = os.getenv("MQTT_DEVICE_ID", "VAULT_FRIDGE_01")

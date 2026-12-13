@@ -10,13 +10,22 @@ class SensorReadings(BaseModel):
     humidity: Optional[float] = Field(None, ge=0, le=100)
     temperature_bmp: Optional[float] = Field(None, ge=-40, le=85)
     pressure: Optional[float] = Field(None, ge=300, le=1100)
-    door: Literal["open", "closed"]
+    door: Optional[Literal["open", "closed"]] = None
 
     @model_validator(mode="after")
     def at_least_one_temperature(self):
         if self.temperature_dht is None and self.temperature_bmp is None:
             raise ValueError("at least one of temperature_dht or temperature_bmp is required")
         return self
+
+
+class FirmwareTelemetryPayload(BaseModel):
+    rfid: str = ""
+    card_type: str = ""
+    temperature: float = Field(..., ge=-40, le=85)
+    humidity: float = Field(..., ge=0, le=100)
+    bmp_temperature: float = Field(..., ge=-40, le=85)
+    pressure: float = Field(..., ge=300, le=110000)
 
 
 class RfidRead(BaseModel):

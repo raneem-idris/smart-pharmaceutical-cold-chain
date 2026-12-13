@@ -35,15 +35,24 @@ backend/
 
 ## Run with Docker (easiest)
 
+Docker Compose reads a `.env` file, not `.env.example`. Copy the example first,
+then put your private HiveMQ credentials in `.env` and check that the host, port
+(`8883`), topic, and TLS setting match the ESP32 configuration. Keep `.env`
+private and do not commit it:
+
 ```bash
 cd backend
+# Windows PowerShell: create .env only if it does not already exist.
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Linux/macOS equivalent, also only when .env is absent: cp -n .env.example .env
 docker compose up --build
 ```
 
 - API and docs: http://localhost:8000/docs
 - PostgreSQL: localhost:**5433** (user/password/db: `coldchain`). Port 5433, not 5432, so it does not clash
   with a PostgreSQL installed on Windows.
-- MQTT broker: localhost:1883
+- The subscriber uses the MQTT settings from `.env`. The local Mosquitto service
+  remains available for local testing; the ESP32 in this project publishes to HiveMQ.
 
 ## Run the API outside Docker (database still in Docker)
 
@@ -114,11 +123,15 @@ Errors: `401` wrong or missing API key, `422` invalid payload.
 
 ## MQTT
 
-- Topic: `coldchain/<device_id>/telemetry`, QoS 1
-- Payload: same JSON as the HTTPS endpoints (see `sample_payload.json`)
+- The subscriber uses `MQTT_HOST`, `MQTT_PORT`, `MQTT_TOPIC`, credentials, and TLS
+  settings from `.env`. Ensure they match the broker used by the ESP32.
+- It accepts both the unified payload shown in `sample_payload.json` and the ESP32's
+  current flat payload. For the firmware payload, it uses `MQTT_DEVICE_ID`, assigns
+  the server receive time, and converts pressure from Pa to hPa when needed.
 - Invalid messages are logged and skipped.
-- Development uses plain MQTT on 1883. The spec requires TLS on 8883 — see `mosquitto/mosquitto.conf`
-  and set `MQTT_TLS=true`, `MQTT_PORT=8883`, `MQTT_CA_CERT=...` in `.env`.
+- For local Mosquitto testing, set `MQTT_HOST=localhost` when running the
+  subscriber outside Docker, or `MQTT_HOST=mqtt` inside Docker, and use port
+  `1883` with `MQTT_TLS=false`.
 
 ## Tests
 

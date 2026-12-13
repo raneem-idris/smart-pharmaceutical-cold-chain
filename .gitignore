@@ -1,0 +1,34 @@
+# VS Code
+.vscode/
+
+# Build files
+build/
+bin/
+obj/
+
+# Compiled files
+*.o
+*.out
+*.exe
+
+# Logs
+*.log
+
+# Environment / secrets
+.env
+.env.*
+backend/.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Temporary files
+*.tmp
+*.temp
+
+# OS files
+.DS_Store
+Thumbs.db

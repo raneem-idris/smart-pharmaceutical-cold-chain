@@ -40,13 +40,17 @@ services:
     command: ["python", "-m", "app.mqtt_subscriber"]
     environment:
       DATABASE_URL: postgresql://coldchain:coldchain@db:5432/coldchain
-      MQTT_HOST: mqtt
-      MQTT_PORT: "1883"
+      MQTT_HOST: ${MQTT_HOST:-mqtt}
+      MQTT_PORT: "${MQTT_PORT:-1883}"
+      MQTT_TOPIC: ${MQTT_TOPIC:-coldchain/+/telemetry}
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      MQTT_TLS: ${MQTT_TLS:-false}
+      MQTT_CA_CERT: ${MQTT_CA_CERT:-}
+      MQTT_DEVICE_ID: ${MQTT_DEVICE_ID:-VAULT_FRIDGE_01}
     depends_on:
       db:
         condition: service_healthy
-      mqtt:
-        condition: service_started
     restart: unless-stopped
 
 volumes:

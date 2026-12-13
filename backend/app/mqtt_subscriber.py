@@ -1,20 +1,21 @@
 """MQTT subscriber daemon (primary path).
 
-Listens on coldchain/<device_id>/telemetry and stores every valid reading
-through the same save_reading() used by the HTTPS endpoints.
+Listens on the configured MQTT topic and stores valid readings through the
+same save_reading() used by the HTTPS endpoints.
 
 Run:  python -m app.mqtt_subscriber   (from the backend/ folder)
 """
 import json
 import logging
 import ssl
+from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
 from pydantic import ValidationError
 
 from . import config
 from .db import TelemetryRepository
-from .schemas import TelemetryPayload
+from .schemas import FirmwareTelemetryPayload, SensorReadings, TelemetryPayload
 from .service import save_reading
 
 log = logging.getLogger("mqtt_subscriber")
@@ -23,7 +24,25 @@ log = logging.getLogger("mqtt_subscriber")
 def handle_message(raw: bytes, repo) -> bool:
     """Validate and store one MQTT message. Returns True when stored."""
     try:
-        payload = TelemetryPayload.model_validate(json.loads(raw))
+        message = json.loads(raw)
+        if isinstance(message, dict) and "telemetry" in message:
+            payload = TelemetryPayload.model_validate(message)
+        else:
+            firmware_payload = FirmwareTelemetryPayload.model_validate(message)
+            pressure = firmware_payload.pressure
+            if pressure > 1100:
+                pressure /= 100
+            payload = TelemetryPayload(
+                device_id=config.MQTT_DEVICE_ID,
+                timestamp=datetime.now(timezone.utc),
+                connection_type="MQTT",
+                telemetry=SensorReadings(
+                    temperature_dht=firmware_payload.temperature,
+                    humidity=firmware_payload.humidity,
+                    temperature_bmp=firmware_payload.bmp_temperature,
+                    pressure=pressure,
+                ),
+            )
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         log.warning("Rejected message: not valid JSON (%s)", exc)
         return False
