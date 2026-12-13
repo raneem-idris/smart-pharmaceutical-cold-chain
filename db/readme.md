@@ -1,44 +1,55 @@
 # Database
 
-PostgreSQL storage for the cold-chain backend.
+PostgreSQL storage for the cold-chain backend. Everything is defined in `schema.sql`.
 
-## Files
+## Applying the schema
 
-| File | Purpose |
-| --- | --- |
-| `schema.sql` | Creates the `telemetry` table (spec section 6.2) and its index |
+**Automatic:** the backend's API, MQTT subscriber and predictor each run `schema.sql` when they
+start. It is safe to run any number of times:
 
-## telemetry
+- a new database gets all tables,
+- a database made by an earlier version is upgraded in place and keeps its readings (see below),
+- running it again changes nothing.
+
+**Upgrading an earlier database:** the old `pressure` and `battery_level` columns are dropped, along
+with any values in them; no current sensor sends them. Old `HTTPS` readings are relabelled `HTTP`.
+
+By hand: `psql -U coldchain -d coldchain -f db/schema.sql`
+
+## telemetry: one row per reading
 
 | Column | Type | Description |
 | --- | --- | --- |
 | id | BIGSERIAL PRIMARY KEY | Auto-incrementing identifier |
-| device_id | VARCHAR(64) | Hardware ID of the monitoring node, e.g. `VAULT_FRIDGE_01` |
-| temperature | NUMERIC(5,2) | Combined temperature in °C: mean of DHT22 and BMP280 (or the one available) |
-| humidity | NUMERIC(5,2) | Relative humidity in % |
-| pressure | NUMERIC(7,2) | Barometric pressure in hPa |
-| battery_level | INTEGER (0–100) | Remaining power, nullable |
-| connection_type | VARCHAR(10) | Transport used: `MQTT` or `HTTPS` |
-| is_alert | BOOLEAN | TRUE when temperature is outside the safe 2–8 °C range |
-| recorded_at | TIMESTAMPTZ | Ingestion time (set by the database) |
+| device_id | VARCHAR(64) | Device, e.g. `VAULT_FRIDGE_01` |
+| temperature | NUMERIC(5,2) | **Chamber** temperature (°C): `T_MS` from the firmware |
+| humidity | NUMERIC(5,2) | Chamber relative humidity (%): `RH_MS` |
+| ambient_temperature | NUMERIC(5,2) | Room temperature (°C): `T_AMB` |
+| ambient_humidity | NUMERIC(5,2) | Room relative humidity (%): `RH_AMB` |
+| elapsed_minutes | NUMERIC(10,2) | `Time`: minutes since the ESP32 booted |
+| sensor_profile | VARCHAR(16) | `Filename` sent by the firmware, e.g. `2DT` |
+| connection_type | VARCHAR(10) | `MQTT`, or `HTTP` for the firmware's fallback |
+| is_alert | BOOLEAN | TRUE when the chamber temperature is outside 2–8 °C |
+| recorded_at | TIMESTAMPTZ | Time the backend received the reading |
 
-## Loading the schema
+Index: `(device_id, recorded_at DESC)` for "newest readings of one device".
 
-With Docker (from `backend/`): `docker compose up -d db` loads `schema.sql` automatically the first
-time the database volume is created. After changing the schema, recreate the volume:
+## ml_predictions: one row per run of the ML models (every 5 minutes)
 
-```bash
-docker compose down -v
-docker compose up -d db
-```
+| Column | Type | Description |
+| --- | --- | --- |
+| id | BIGSERIAL PRIMARY KEY | |
+| device_id | VARCHAR(64) | |
+| predicted_at | TIMESTAMPTZ | When the models ran |
+| data_until | TIMESTAMPTZ | Newest reading the prediction is based on |
+| history_minutes | INTEGER | Minutes of 5-minute history the models saw (at least 120) |
+| product_temperature | NUMERIC(5,2) | Estimated temperature of the stored product now (°C) |
+| chamber_temperature_15m | NUMERIC(5,2) | Forecast chamber temperature in 15 minutes (°C) |
+| chamber_temperature_30m | NUMERIC(5,2) | Forecast chamber temperature in 30 minutes (°C) |
+| is_alert | BOOLEAN | Any of the three values outside 2–8 °C |
 
-Without Docker:
+## Size
 
-```bash
-createdb coldchain
-psql -d coldchain -f db/schema.sql
-```
-
-## Planned (later phases)
-
-RFID inventory, door events, alerts and ML inference tables will be added here once phase 1 works end to end.
+At one reading every 3 seconds, `telemetry` grows by about 29,000 rows a day, about 10 million a
+year. PostgreSQL handles that with the index above. The dashboard asks for averaged points on long
+time ranges, so it never loads all of them.

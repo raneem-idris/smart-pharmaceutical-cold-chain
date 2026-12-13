@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
-import { API_URL, fetchHistory, fetchLatest } from "./api.js";
+import { API_URL, fetchHistory, fetchLatest, fetchPrediction, fetchRecent } from "./api.js";
+import Forecast from "./components/Forecast.jsx";
 import ReadingsTable from "./components/ReadingsTable.jsx";
 import Thermometer from "./components/Thermometer.jsx";
 import TrendChart from "./components/TrendChart.jsx";
-import { DEVICE_ID, DEVICE_NAME, POLL_MS, RANGES, SAFE_MAX_C, SAFE_MIN_C, STALE_AFTER_S } from "./config.js";
-import { ago, num, tempState } from "./format.js";
+import {
+  DEVICE_ID, DEVICE_NAME, FORECAST_STALE_MIN, POLL_MS, PREDICTION_POLL_MS, RANGES, SAFE_MAX_C, SAFE_MIN_C, STALE_AFTER_S,
+} from "./config.js";
+import { ago, linkLabel, num, tempState } from "./format.js";
 import { usePolling } from "./usePolling.js";
 
 const VERDICT = {
-  safe: { title: "Within the safe range", detail: `Storage temperature is between ${SAFE_MIN_C} and ${SAFE_MAX_C} °C.` },
-  heat: { title: "Too warm", detail: `Above ${SAFE_MAX_C} °C. Check that the door is closed and the compressor is running.` },
-  cold: { title: "Too cold", detail: `Below ${SAFE_MIN_C} °C. Vaccines can be damaged by freezing — check the thermostat.` },
+  safe: { title: "Within the safe range", detail: `The chamber is between ${SAFE_MIN_C} and ${SAFE_MAX_C} °C.` },
+  heat: { title: "Too warm", detail: `The chamber is above ${SAFE_MAX_C} °C. Check that the door is closed and the cooling is running.` },
+  cold: { title: "Too cold", detail: `The chamber is below ${SAFE_MIN_C} °C. Vaccines can be damaged by freezing.` },
   unknown: { title: "Waiting for data", detail: "No temperature has been received yet." },
 };
 
@@ -44,21 +47,36 @@ function LinkStatus({ latest, error, now }) {
   );
 }
 
+/** Forecast points to draw after the chamber line, only while the forecast is fresh. */
+function forecastPoints(status, now) {
+  const p = status?.prediction;
+  if (!p || (now - new Date(p.predicted_at).getTime()) / 60000 > FORECAST_STALE_MIN) return null;
+  const base = new Date(p.data_until).getTime();
+  return [
+    { t: base + 15 * 60000, v: p.chamber_temperature_15m },
+    { t: base + 30 * 60000, v: p.chamber_temperature_30m },
+  ];
+}
+
 export default function App() {
-  const [rangeMinutes, setRangeMinutes] = useState(60);
+  const [rangeIndex, setRangeIndex] = useState(1);
+  const range = RANGES[rangeIndex];
   const now = useNow();
+
   const { data: latest, error: latestError } = usePolling(() => fetchLatest(DEVICE_ID), POLL_MS);
   const { data: history, error: historyError } = usePolling(
-    () => fetchHistory(DEVICE_ID, rangeMinutes),
+    () => fetchHistory(DEVICE_ID, range.minutes, range.bucket),
     POLL_MS,
-    [rangeMinutes],
+    [rangeIndex],
   );
+  const { data: recent } = usePolling(() => fetchRecent(DEVICE_ID), POLL_MS);
+  const { data: forecast, error: forecastError } = usePolling(() => fetchPrediction(DEVICE_ID), PREDICTION_POLL_MS);
 
   const error = latestError || historyError;
   const rows = history || [];
   const state = tempState(latest?.temperature);
   const verdict = VERDICT[state];
-  const alertsInRange = rows.filter((r) => r.is_alert).length;
+  const leftRange = rows.some((r) => r.is_alert);
   const loading = latest === undefined && !error;
 
   return (
@@ -81,14 +99,16 @@ export default function App() {
 
       {!error && latest === null && (
         <div className="notice">
-          <strong>No readings stored yet.</strong> Send the sample reading from the <code>backend</code> folder:{" "}
-          <code>curl -X POST {API_URL}/api/v1/telemetry -H "Content-Type: application/json" -H "X-API-Key: change-me" -d @sample_payload.json</code>
+          <strong>No readings stored yet.</strong> Check that the ESP32 is on and that the MQTT subscriber is
+          connected to the same broker and topic as the firmware (<code>warehouse/sensors</code>):{" "}
+          <code>docker compose logs -f subscriber</code>.
         </div>
       )}
 
       <section className={`hero is-${state}`} aria-busy={loading}>
         <Thermometer temperature={latest?.temperature} state={state} />
         <div className="hero-body">
+          <p className="muted hero-label">Chamber temperature</p>
           <p className="reading">
             <span className="reading-value">{num(latest?.temperature)}</span>
             <span className="reading-unit">°C</span>
@@ -98,75 +118,91 @@ export default function App() {
 
           <dl className="facts">
             <div>
-              <dt>Humidity</dt>
+              <dt>Chamber humidity</dt>
               <dd>{num(latest?.humidity)} %</dd>
             </div>
             <div>
-              <dt>Pressure</dt>
-              <dd>{num(latest?.pressure)} hPa</dd>
+              <dt>Room</dt>
+              <dd>
+                {num(latest?.ambient_temperature)} °C, {num(latest?.ambient_humidity, 0)} %
+              </dd>
             </div>
             <div>
               <dt>Sent over</dt>
-              <dd>{latest?.connection_type === "HTTPS" ? "HTTPS (backup)" : latest?.connection_type || "–"}</dd>
+              <dd>{linkLabel(latest?.connection_type)}</dd>
             </div>
             <div>
               <dt>Last reading</dt>
               <dd>{latest ? ago(latest.recorded_at, now) : "–"}</dd>
             </div>
-            {latest?.battery_level !== null && latest?.battery_level !== undefined && (
-              <div>
-                <dt>Battery</dt>
-                <dd>{latest.battery_level} %</dd>
-              </div>
-            )}
           </dl>
         </div>
       </section>
 
       <section className="panel">
+        <div>
+          <h2>Forecast</h2>
+          <p className="muted">From the ML models, run every 5 minutes on the readings above.</p>
+        </div>
+        <Forecast status={forecast} error={forecastError} now={now} />
+      </section>
+
+      <section className="panel">
         <div className="panel-head">
           <div>
-            <h2>Temperature</h2>
+            <h2>Chamber temperature</h2>
             <p className="muted">
-              {alertsInRange === 0
-                ? "No readings outside the safe range in this period."
-                : `${alertsInRange} reading${alertsInRange === 1 ? "" : "s"} outside the safe range in this period.`}
+              {leftRange
+                ? `Left the ${SAFE_MIN_C}–${SAFE_MAX_C} °C range during this period (red points).`
+                : `Stayed within ${SAFE_MIN_C}–${SAFE_MAX_C} °C during this period.`}
+              {forecastPoints(forecast, now) && " Dashed line: the 15 and 30 minute forecast."}
             </p>
           </div>
           <div className="range" role="group" aria-label="Time range">
-            {RANGES.map((r) => (
-              <button
-                key={r.minutes}
-                type="button"
-                aria-pressed={rangeMinutes === r.minutes}
-                onClick={() => setRangeMinutes(r.minutes)}
-              >
+            {RANGES.map((r, i) => (
+              <button key={r.minutes} type="button" aria-pressed={rangeIndex === i} onClick={() => setRangeIndex(i)}>
                 {r.label}
               </button>
             ))}
           </div>
         </div>
-        <TrendChart rows={rows} field="temperature" unit="°C" label="Temperature" band={{ min: SAFE_MIN_C, max: SAFE_MAX_C }} />
+        <TrendChart
+          rows={rows}
+          field="temperature"
+          unit="°C"
+          label="Chamber temperature"
+          band={{ min: SAFE_MIN_C, max: SAFE_MAX_C }}
+          forecast={forecastPoints(forecast, now)}
+        />
       </section>
 
       <div className="pair">
         <section className="panel">
-          <h2>Humidity</h2>
-          <TrendChart rows={rows} field="humidity" unit="%" label="Humidity" height={160} />
+          <h2>Room temperature</h2>
+          <TrendChart rows={rows} field="ambient_temperature" unit="°C" label="Room temperature" height={170} />
         </section>
         <section className="panel">
-          <h2>Pressure</h2>
-          <TrendChart rows={rows} field="pressure" unit="hPa" label="Pressure" height={160} />
+          <h2>Humidity</h2>
+          <TrendChart
+            rows={rows}
+            series={[
+              { field: "humidity", label: "Chamber" },
+              { field: "ambient_humidity", label: "Room" },
+            ]}
+            unit="%"
+            label="Humidity"
+            height={170}
+          />
         </section>
       </div>
 
       <section className="panel">
         <h2>Recent readings</h2>
-        <ReadingsTable rows={rows} />
+        <ReadingsTable rows={recent} />
       </section>
 
       <footer className="muted">
-        Door status, shelf inventory and anomaly detection will appear here once the backend stores them.
+        Door status and shelf inventory will appear here once the firmware sends them.
       </footer>
     </div>
   );

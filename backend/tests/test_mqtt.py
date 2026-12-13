@@ -1,29 +1,25 @@
 import json
 
+import pytest
+
 from app import config
 from app.mqtt_subscriber import handle_message
 
 
-def test_valid_message_is_stored(repo, payload):
-    assert handle_message(json.dumps(payload).encode(), repo) is True
-    assert repo.rows[0]["connection_type"] == "MQTT"
+def test_firmware_message_is_stored(repo, firmware_message):
+    assert handle_message(json.dumps(firmware_message).encode(), repo) is True
+    row = repo.rows[0]
+    assert row["device_id"] == config.MQTT_DEVICE_ID
+    assert row["temperature"] == 4.2
+    assert row["ambient_temperature"] == 26.1
+    assert row["connection_type"] == "MQTT"
+    assert row["is_alert"] is False
 
 
-def test_firmware_message_is_normalized_and_stored(repo):
-    message = {
-        "rfid": "A1:B2:C3:D4",
-        "card_type": "MIFARE 1KB",
-        "temperature": 5.2,
-        "humidity": 48.5,
-        "bmp_temperature": 5.4,
-        "pressure": 101325,
-    }
-
-    assert handle_message(json.dumps(message).encode(), repo) is True
-    assert repo.rows[0]["device_id"] == config.MQTT_DEVICE_ID
-    assert repo.rows[0]["temperature"] == 5.3
-    assert repo.rows[0]["pressure"] == 1013.25
-    assert repo.rows[0]["connection_type"] == "MQTT"
+def test_message_before_first_sensor_read_is_skipped(repo, firmware_message):
+    firmware_message.update({"T_MS": 0, "RH_MS": 0})
+    assert handle_message(json.dumps(firmware_message).encode(), repo) is False
+    assert repo.rows == []
 
 
 def test_invalid_json_is_ignored(repo):
@@ -31,7 +27,11 @@ def test_invalid_json_is_ignored(repo):
     assert repo.rows == []
 
 
-def test_invalid_payload_is_ignored(repo, payload):
-    del payload["device_id"]
-    assert handle_message(json.dumps(payload).encode(), repo) is False
+@pytest.mark.parametrize("message", [
+    {"temperature": 5.2, "humidity": 48.5},          # not the firmware's format
+    {"T_MS": 120, "RH_MS": 50},                      # impossible temperature
+    [1, 2, 3],                                       # not an object
+])
+def test_invalid_messages_are_ignored(repo, message):
+    assert handle_message(json.dumps(message).encode(), repo) is False
     assert repo.rows == []

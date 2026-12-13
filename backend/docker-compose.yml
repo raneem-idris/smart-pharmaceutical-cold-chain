@@ -1,5 +1,20 @@
-# Phase 1 local stack: PostgreSQL + Mosquitto + API + MQTT subscriber.
+# Local stack: PostgreSQL + API + MQTT subscriber + ML predictor.
 # Run from the backend/ folder:  docker compose up --build
+# Settings come from backend/.env (copy env.example to .env first).
+
+x-backend: &backend
+  build:
+    context: ..                       # repository root, so the image can include db/ and ml/
+    dockerfile: backend/Dockerfile
+  image: coldchain-backend
+  env_file:
+    - path: .env
+      required: false
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+
 services:
   db:
     image: postgres:16
@@ -11,47 +26,30 @@ services:
       - "5433:5432"   # host port 5433 avoids clashing with a PostgreSQL installed on Windows
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ../db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U coldchain -d coldchain"]
       interval: 5s
       retries: 10
 
-  mqtt:
-    image: eclipse-mosquitto:2
-    ports:
-      - "1883:1883"
-    volumes:
-      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-
   api:
-    build: .
+    <<: *backend
     environment:
       DATABASE_URL: postgresql://coldchain:coldchain@db:5432/coldchain
-      DEVICE_API_KEY: ${DEVICE_API_KEY:-change-me}
     ports:
       - "8000:8000"
-    depends_on:
-      db:
-        condition: service_healthy
 
   subscriber:
-    build: .
+    <<: *backend
     command: ["python", "-m", "app.mqtt_subscriber"]
     environment:
       DATABASE_URL: postgresql://coldchain:coldchain@db:5432/coldchain
-      MQTT_HOST: ${MQTT_HOST:-mqtt}
-      MQTT_PORT: "${MQTT_PORT:-1883}"
-      MQTT_TOPIC: ${MQTT_TOPIC:-coldchain/+/telemetry}
-      MQTT_USERNAME: ${MQTT_USERNAME:-}
-      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
-      MQTT_TLS: ${MQTT_TLS:-false}
-      MQTT_CA_CERT: ${MQTT_CA_CERT:-}
-      MQTT_DEVICE_ID: ${MQTT_DEVICE_ID:-VAULT_FRIDGE_01}
-    depends_on:
-      db:
-        condition: service_healthy
-    restart: unless-stopped
+      MQTT_CLIENT_ID: coldchain-backend-docker
+
+  predictor:
+    <<: *backend
+    command: ["python", "-m", "app.predictor"]
+    environment:
+      DATABASE_URL: postgresql://coldchain:coldchain@db:5432/coldchain
 
 volumes:
   pgdata:

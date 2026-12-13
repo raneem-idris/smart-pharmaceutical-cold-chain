@@ -3,3 +3,11 @@ uvicorn[standard]>=0.29
 pydantic>=2.6
 psycopg[binary]>=3.1
 paho-mqtt>=2.0
+
+# ML predictor (ml/src/models). scikit-learn is pinned to the version the saved
+# models were trained with: a pickled model can fail to load in another version.
+pandas>=2.2
+numpy>=1.26
+scikit-learn==1.9.1
+lightgbm>=4.0,<5
+joblib>=1.3

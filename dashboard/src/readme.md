@@ -1,32 +1,33 @@
 # Dashboard
 
-## Purpose
-
 Web interface for monitoring the pharmaceutical refrigerator.
 
-## Displays
+## What it shows
 
-Phase 1 (working now, using the backend's telemetry endpoints):
+- **Chamber temperature:** shown on a thermometer with the 2–8 °C safe range, with a plain
+  "in range / too warm / too cold" message.
+- **Current conditions:** chamber humidity, room temperature and humidity, whether the last reading
+  came over MQTT or the HTTP backup, and how long ago.
+- **Connection status:** receiving data, no recent data (nothing for 90 s), or backend unreachable.
+- **ML forecast:**
+  - the estimated product temperature now,
+  - the chamber temperature in 15 and 30 minutes,
+  - before the first forecast, how much of the 2 hours of history the models need has been
+    collected.
+- **Charts for 15 min, 1 h, 6 h or 24 h:**
+  - chamber temperature, with out-of-range points in red and the forecast as a dashed line,
+  - room temperature,
+  - chamber vs room humidity.
+- **Recent readings:** a table of the newest individual readings.
 
-- Current temperature on a thermometer scale with the 2–8 °C safe range, and a clear "in range / too warm / too cold" message
-- Humidity, pressure, and whether the last reading came over MQTT or the HTTPS backup
-- Communication status: receiving data, no recent data (nothing for 90 s), or backend unreachable
-- Temperature, humidity and pressure history (15 min, 1 h, 6 h, 24 h) with out-of-range readings marked
-- Table of the most recent readings
-
-Later (needs backend support first):
-
-- Door status
-- RFID inventory
-- Alerts list
-- Anomaly score and incident category
+Long time ranges use averaged points from the backend, so the 24-hour view loads about 360 points
+instead of about 29,000 readings.
 
 ## Technologies
 
 - React 18 + Vite
-- JavaScript
-- Charts drawn as plain SVG (no chart library needed)
-- Polls the REST API every 5 s; can be switched to WebSockets when the backend adds them
+- Charts drawn as plain SVG (no chart library)
+- Polls the REST API every 5 s (forecast every 30 s)
 
 ## Run
 
@@ -49,10 +50,12 @@ and edit `VITE_API_URL`.
 | --- | --- |
 | `app/App.jsx` | Page layout and data loading |
 | `app/components/Thermometer.jsx` | Thermometer scale with the safe range |
-| `app/components/TrendChart.jsx` | History line chart |
+| `app/components/Forecast.jsx` | ML forecast cards / history progress |
+| `app/components/TrendChart.jsx` | History chart (one or two lines, optional safe band and forecast) |
 | `app/components/ReadingsTable.jsx` | Recent readings table |
 | `app/api.js` | Calls to the backend |
-| `app/config.js` | Device ID, safe range, polling interval, time ranges |
+| `app/config.js` | Device ID, safe range, polling intervals, time ranges |
 | `app/styles.css` | Colours (light and dark mode) and layout |
 
-If you change the safe range, update both `app/config.js` and `TEMP_MIN_C` / `TEMP_MAX_C` in the backend.
+If you change the safe range, update both `app/config.js` and `TEMP_MIN_C` / `TEMP_MAX_C` in the
+backend's `.env`.

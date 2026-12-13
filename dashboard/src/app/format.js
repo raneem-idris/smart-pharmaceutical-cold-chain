@@ -18,6 +18,12 @@ export function ago(iso, now = Date.now()) {
   return new Date(iso).toLocaleDateString();
 }
 
+/** How a reading reached the backend, in words. */
+export function linkLabel(connectionType) {
+  if (connectionType === "HTTP") return "HTTP (backup)";
+  return connectionType || "–";
+}
+
 /** "safe" | "heat" | "cold" for a temperature in °C. */
 export function tempState(t) {
   if (t === null || t === undefined) return "unknown";

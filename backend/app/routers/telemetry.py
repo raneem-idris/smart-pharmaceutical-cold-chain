@@ -1,4 +1,4 @@
-"""Telemetry endpoints: ingestion (HTTPS) and read access for the dashboard."""
+"""Telemetry endpoints: the firmware's HTTP fallback and read access for the dashboard."""
 import hmac
 from datetime import datetime
 from typing import List, Optional
@@ -7,38 +7,27 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 
 from .. import config
 from ..db import get_repo
-from ..schemas import TelemetryPayload, TelemetryRecord
+from ..schemas import FirmwareReading, TelemetryRecord
 from ..service import save_reading
 
 router = APIRouter(prefix="/api/v1/telemetry", tags=["telemetry"])
 
 
-def require_api_key(x_api_key: Optional[str] = Header(None)) -> None:
-    """The ESP32 sends its key in the X-API-Key header."""
-    if not x_api_key or not hmac.compare_digest(x_api_key, config.DEVICE_API_KEY):
+def require_firmware_key(x_api_key: Optional[str] = Header(None)) -> None:
+    """Checked only when FIRMWARE_API_KEY is set (the current firmware sends no key)."""
+    if config.FIRMWARE_API_KEY and (not x_api_key or not hmac.compare_digest(x_api_key, config.FIRMWARE_API_KEY)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing API key")
 
 
 @router.post(
-    "",
+    "/device",
     response_model=TelemetryRecord,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_api_key)],
-    summary="Receive telemetry over HTTPS (also handy for testing without MQTT)",
+    dependencies=[Depends(require_firmware_key)],
+    summary="HTTP fallback for the firmware: the same JSON it publishes to MQTT",
 )
-def post_telemetry(payload: TelemetryPayload, repo=Depends(get_repo)):
-    return save_reading(payload, repo)
-
-
-@router.post(
-    "/backup",
-    response_model=TelemetryRecord,
-    status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_api_key)],
-    summary="Failover path: the ESP32 posts here when MQTT publishing fails",
-)
-def post_telemetry_backup(payload: TelemetryPayload, repo=Depends(get_repo)):
-    return save_reading(payload, repo)
+def post_reading(reading: FirmwareReading, repo=Depends(get_repo)):
+    return save_reading(reading, repo, connection_type="HTTP")
 
 
 @router.get("/latest", response_model=Optional[TelemetryRecord], summary="Most recent reading")
@@ -52,6 +41,8 @@ def get_history(
     start: Optional[datetime] = Query(None, alias="from"),
     end: Optional[datetime] = Query(None, alias="to"),
     limit: int = Query(500, ge=1, le=5000),
+    bucket: Optional[int] = Query(None, ge=1, le=86400,
+                                  description="Average readings into buckets of this many seconds"),
     repo=Depends(get_repo),
 ):
-    return repo.history(device_id=device_id, start=start, end=end, limit=limit)
+    return repo.history(device_id=device_id, start=start, end=end, limit=limit, bucket_seconds=bucket)
