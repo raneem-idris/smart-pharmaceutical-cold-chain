@@ -43,8 +43,23 @@ def test_frame_restarts_after_a_long_gap(repo):
     assert len(frame) <= 5                       # only the 20 minutes after the gap
 
 
-def test_no_prediction_with_less_than_two_hours(repo, ml):
+def test_prediction_from_the_first_reading(repo, ml):
+    add_readings(repo, minutes=1)              # two readings, one 5-minute bin
+    row = predict_for_device(repo, ml, config.MQTT_DEVICE_ID, NOW)
+    assert row is not None                     # the warm-up seed fills in the missing 2 hours
+    assert row["history_minutes"] <= 2 * config.ML_BIN_MINUTES   # may straddle a bin edge
+    for key in ("product_temperature", "chamber_temperature_15m", "chamber_temperature_30m"):
+        assert 0 < row[key] < 12, (key, row[key])
+
+
+def test_prediction_with_less_than_two_hours(repo, ml):
     add_readings(repo, minutes=60)
+    row = predict_for_device(repo, ml, config.MQTT_DEVICE_ID, NOW)
+    assert row is not None
+    assert row["history_minutes"] < config.ML_FULL_HISTORY_MINUTES
+
+
+def test_no_prediction_without_readings(repo, ml):
     assert predict_for_device(repo, ml, config.MQTT_DEVICE_ID, NOW) is None
     assert repo.predictions == []
 
@@ -58,7 +73,7 @@ def test_prediction_stored_after_two_hours(repo, ml):
     add_readings(repo, minutes=180)
     row = predict_for_device(repo, ml, config.MQTT_DEVICE_ID, NOW)
     assert row is not None
-    assert row["history_minutes"] >= config.ML_REQUIRED_MINUTES
+    assert row["history_minutes"] >= config.ML_FULL_HISTORY_MINUTES
     for key in ("product_temperature", "chamber_temperature_15m", "chamber_temperature_30m"):
         assert 0 < row[key] < 12, (key, row[key])     # a steady 4.5 °C chamber stays in a sane range
     assert row["data_until"] == NOW
@@ -67,5 +82,5 @@ def test_prediction_stored_after_two_hours(repo, ml):
 def test_run_once_predicts_for_active_devices(repo, ml):
     end = datetime.now(timezone.utc)
     add_readings(repo, minutes=150, end=end)
-    assert run_once(repo, ml) == 1
+    assert run_once(repo, ml) == (1, 1)
     assert len(repo.predictions) == 1

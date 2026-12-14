@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS telemetry (
     sensor_profile      VARCHAR(16),                  -- "Filename" sent by the firmware, e.g. 2DT
     connection_type     VARCHAR(10)   NOT NULL
                         CONSTRAINT telemetry_connection_type_check CHECK (connection_type IN ('MQTT', 'HTTP')),
-    is_alert            BOOLEAN       NOT NULL DEFAULT FALSE,   -- chamber outside 2–8 °C
+    is_alert            BOOLEAN       NOT NULL DEFAULT FALSE,   -- chamber outside the normal range (2–18 °C)
     recorded_at         TIMESTAMPTZ   NOT NULL DEFAULT now()    -- time the backend received the reading
 );
 
@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS ml_predictions (
     product_temperature      NUMERIC(5,2),            -- estimated temperature of the stored product now (°C)
     chamber_temperature_15m  NUMERIC(5,2),            -- forecast chamber temperature in 15 minutes (°C)
     chamber_temperature_30m  NUMERIC(5,2),            -- forecast chamber temperature in 30 minutes (°C)
-    is_alert                 BOOLEAN      NOT NULL DEFAULT FALSE  -- any of the three outside 2–8 °C
+    is_alert                 BOOLEAN      NOT NULL DEFAULT FALSE  -- any of the three outside the normal range
 );
 
 CREATE INDEX IF NOT EXISTS ix_ml_predictions_device_time

@@ -7,4 +7,5 @@
 !ml/src/models/features.py
 !ml/src/models/predict.py
 !ml/src/models/saved_models
+!ml/src/models/data/warmup_seed.csv
 **/__pycache__

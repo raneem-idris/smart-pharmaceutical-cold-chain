@@ -15,6 +15,8 @@ COPY backend/app ./app
 COPY db/schema.sql ./db/schema.sql
 COPY ml/src/models/features.py ml/src/models/predict.py ./ml/
 COPY ml/src/models/saved_models ./ml/saved_models
+# predict.py fills missing history from this 2-hour sample, so forecasts start at once.
+COPY ml/src/models/data/warmup_seed.csv ./ml/data/warmup_seed.csv
 
 ENV SCHEMA_PATH=/app/db/schema.sql \
     ML_DIR=/app/ml \

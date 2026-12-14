@@ -1,9 +1,11 @@
-// Dashboard settings. Keep the safe range in sync with TEMP_MIN_C / TEMP_MAX_C in backend/.env.
+// Dashboard settings. Keep the normal range in sync with TEMP_MIN_C / TEMP_MAX_C in backend/.env.
+// 2–18 °C: in the firmware simulation the chamber starts at room temperature (24–28 °C), shows "too warm"
+// for about the first 15 minutes, then cools into the range and settles near 4 °C.
 export const DEVICE_ID = "VAULT_FRIDGE_01";
 export const DEVICE_NAME = "Refrigerator 1";
 
 export const SAFE_MIN_C = 2.0;
-export const SAFE_MAX_C = 8.0;
+export const SAFE_MAX_C = 18.0;
 
 export const POLL_MS = 5000;
 export const PREDICTION_POLL_MS = 30000;

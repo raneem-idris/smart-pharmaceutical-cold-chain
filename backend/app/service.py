@@ -8,7 +8,7 @@ from .schemas import FirmwareReading
 
 
 def is_out_of_range(temperature: Optional[float]) -> bool:
-    """True when the temperature is outside the safe storage range (2–8 °C)."""
+    """True when the temperature is outside the normal range (TEMP_MIN_C to TEMP_MAX_C, 2–18 °C by default)."""
     if temperature is None:
         return False
     return temperature < config.TEMP_MIN_C or temperature > config.TEMP_MAX_C

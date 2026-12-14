@@ -19,7 +19,7 @@ def get_latest_prediction(device_id: Optional[str] = None, repo=Depends(get_repo
     return {
         "prediction": repo.latest_prediction(device),
         "history_minutes": repo.history_minutes(device, since, config.ML_BIN_MINUTES),
-        "required_minutes": config.ML_REQUIRED_MINUTES,
+        "full_history_minutes": config.ML_FULL_HISTORY_MINUTES,
         "interval_seconds": config.PREDICT_INTERVAL_S,
     }
 

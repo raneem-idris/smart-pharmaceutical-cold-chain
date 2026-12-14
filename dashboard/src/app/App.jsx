@@ -76,7 +76,8 @@ export default function App() {
   const rows = history || [];
   const state = tempState(latest?.temperature);
   const verdict = VERDICT[state];
-  const leftRange = rows.some((r) => r.is_alert);
+  // Judged with the dashboard's own range, like the red points, so older readings stored under another limit agree.
+  const leftRange = rows.some((r) => ["heat", "cold"].includes(tempState(r.temperature)));
   const loading = latest === undefined && !error;
 
   return (

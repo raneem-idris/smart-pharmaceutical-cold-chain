@@ -31,6 +31,18 @@ function niceTicks(min, max, count = 4) {
  * band:     optional { min, max } drawn as the safe range; points of the first series outside it are marked.
  * forecast: optional [{ t (ms), v, label }] continuing the first series as a dashed line.
  */
+/** Axis values from band.min in steps of 2 (or 4 on a tall range), always including band.max. */
+function bandTicks(band, vMin, vMax) {
+  const step = vMax - vMin > 16 ? 4 : 2;
+  const ticks = [];
+  for (let v = band.min - step * Math.ceil((band.min - vMin) / step); v <= vMax; v += step) {
+    if (v >= vMin) ticks.push(v);
+  }
+  if (ticks.includes(band.max)) return ticks;
+  // band.max is off the grid: add it and drop grid labels too close to it to read.
+  return [...ticks.filter((v) => Math.abs(v - band.max) >= step / 2 + 0.01), band.max].sort((a, b) => a - b);
+}
+
 export default function TrendChart({ rows, field, series, unit, band, forecast, height = 220, label }) {
   const [ref, width] = useWidth();
   const [hover, setHover] = useState(null);
@@ -75,10 +87,8 @@ export default function TrendChart({ rows, field, series, unit, band, forecast, 
   const outside = band ? main.filter((p) => p.v > band.max || p.v < band.min) : [];
   const lastMain = main[main.length - 1];
   const forecastPath = future.length ? pathOf([lastMain, ...future]) : null;
-  // With a safe band, label whole 2-degree steps so the 2 °C and 8 °C limits appear on the axis.
-  const yTicks = band
-    ? Array.from({ length: 40 }, (_, i) => -20 + i * 2).filter((v) => v >= vMin && v <= vMax)
-    : niceTicks(vMin, vMax);
+  // With a band, step the labels from its lower limit so both limits appear on the axis.
+  const yTicks = band ? bandTicks(band, vMin, vMax) : niceTicks(vMin, vMax);
   const xTicks = [0, 0.5, 1].map((f) => tMin + f * (tMax - tMin));
 
   function onMove(event) {

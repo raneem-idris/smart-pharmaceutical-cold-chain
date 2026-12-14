@@ -8,8 +8,13 @@ The models (ml/src/models/saved_models) were trained on 5-minute samples of cham
 3. calls predict_latest() from ml/src/models/predict.py, unchanged,
 4. stores product temperature now and chamber temperature in 15 and 30 minutes.
 
-The models need 2 hours of unbroken history; until then nothing is stored and the
-dashboard shows how much history has been collected.
+The models use 2 hours of history. predict_latest() fills whatever is missing from a
+2-hour warm-up sample of the training data (ml/src/models/data/warmup_seed.csv), so a
+forecast is made from the very first reading. Early forecasts are less certain; the
+stored history_minutes says how much of the 2 hours was real data.
+
+The first pass runs at start-up. Until a device has a forecast, the worker retries every
+PREDICT_RETRY_S seconds instead of waiting the full PREDICT_INTERVAL_S.
 
 Run:  python -m app.predictor           (loops forever)
       python -m app.predictor --once    (one run, then exit)
@@ -86,15 +91,16 @@ def predict_for_device(repo, ml_predict, device_id: str, now: Optional[datetime]
         log.info("%s: newest reading is from %s, too old to predict from", device_id, data_until.isoformat())
         return None
 
-    history_minutes = len(frame) * config.ML_BIN_MINUTES
-    if history_minutes < config.ML_REQUIRED_MINUTES:
-        log.info("%s: collecting history, %s of %s minutes", device_id, history_minutes, config.ML_REQUIRED_MINUTES)
+    if frame.empty:
+        log.info("%s: no 5-minute history to predict from yet", device_id)
         return None
+    history_minutes = len(frame) * config.ML_BIN_MINUTES
 
     try:
+        # Under 2 hours of live history, predict_latest() completes it from the warm-up seed.
         result = ml_predict.predict_latest(frame)
     except ValueError as exc:  # predict_latest raises this when no row has every feature
-        log.info("%s: models need more history (%s)", device_id, exc)
+        log.info("%s: models could not build features (%s)", device_id, exc)
         return None
 
     product = round(result["predicted_product_temp_C"], 2)
@@ -109,13 +115,16 @@ def predict_for_device(repo, ml_predict, device_id: str, now: Optional[datetime]
         "chamber_temperature_30m": in_30,
         "is_alert": any(is_out_of_range(v) for v in (product, in_15, in_30)),
     })
-    log.info("%s: product %.2f °C, chamber in 15 min %.2f °C, in 30 min %.2f °C%s",
-             device_id, product, in_15, in_30, "  ALERT" if row["is_alert"] else "")
+    log.info("%s: product %.2f °C, chamber in 15 min %.2f °C, in 30 min %.2f °C (%s min of live history)%s",
+             device_id, product, in_15, in_30, history_minutes, "  ALERT" if row["is_alert"] else "")
     return row
 
 
-def run_once(repo, ml_predict) -> int:
-    """One pass over every device that sent data recently. Returns how many predictions were stored."""
+def run_once(repo, ml_predict) -> Tuple[int, int]:
+    """One pass over every device that sent data recently.
+
+    Returns (devices that sent data recently, predictions stored).
+    """
     now = datetime.now(timezone.utc)
     devices = repo.active_devices(now - timedelta(minutes=config.ML_MAX_DATA_AGE_MIN))
     if not devices:
@@ -127,7 +136,7 @@ def run_once(repo, ml_predict) -> int:
                 stored += 1
         except Exception:
             log.exception("%s: prediction failed", device_id)
-    return stored
+    return len(devices), stored
 
 
 def main() -> None:
@@ -146,12 +155,17 @@ def main() -> None:
         return
     while True:
         started = time.monotonic()
+        interval = config.PREDICT_INTERVAL_S
         try:
-            run_once(repo, ml_predict)
+            devices, stored = run_once(repo, ml_predict)
+            if stored < devices or devices == 0:
+                # Just booted, or a device has no forecast yet: try again soon instead of in 5 minutes.
+                interval = config.PREDICT_RETRY_S
         except Exception:
-            # Database briefly down, for example: log it and try again next round.
+            # Database briefly down, for example: log it and try again soon.
             log.exception("Prediction pass failed")
-        time.sleep(max(1.0, config.PREDICT_INTERVAL_S - (time.monotonic() - started)))
+            interval = config.PREDICT_RETRY_S
+        time.sleep(max(1.0, interval - (time.monotonic() - started)))
 
 
 if __name__ == "__main__":

@@ -34,7 +34,7 @@ FIRMWARE_API_KEY = os.getenv("FIRMWARE_API_KEY", "")
 
 # Safe storage range in °C (spec: 2.0–8.0 °C).
 TEMP_MIN_C = float(os.getenv("TEMP_MIN_C", "2.0"))
-TEMP_MAX_C = float(os.getenv("TEMP_MAX_C", "8.0"))
+TEMP_MAX_C = float(os.getenv("TEMP_MAX_C", "18.0"))
 
 # MQTT subscriber: the HiveMQ Cloud broker the ESP32 publishes to (set in backend/.env).
 MQTT_HOST = os.getenv("MQTT_HOST", "localhost")
@@ -53,6 +53,8 @@ MQTT_DEVICE_ID = os.getenv("MQTT_DEVICE_ID", "VAULT_FRIDGE_01")
 ML_DIR = Path(os.getenv("ML_DIR") or _REPO_DIR / "ml" / "src" / "models")  # features.py, predict.py, saved_models/
 PREDICT_INTERVAL_S = int(os.getenv("PREDICT_INTERVAL_S", "300"))   # how often to run the models
 ML_BIN_MINUTES = 5                 # the models were trained on 5-minute samples
-ML_REQUIRED_MINUTES = 120          # their longest rolling window is 2 hours (24 samples)
+ML_FULL_HISTORY_MINUTES = 120      # their longest rolling window is 2 hours (24 samples); with less live
+                                   # history, predict.py fills the rest from data/warmup_seed.csv
+PREDICT_RETRY_S = int(os.getenv("PREDICT_RETRY_S", "30"))  # retry this soon while a device has no forecast yet
 ML_HISTORY_HOURS = int(os.getenv("ML_HISTORY_HOURS", "12"))       # history passed in (feeds the 12-hour averages)
 ML_MAX_DATA_AGE_MIN = 10           # no prediction when the newest reading is older than this

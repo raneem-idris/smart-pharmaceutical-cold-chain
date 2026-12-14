@@ -27,7 +27,7 @@ The current firmware (`firmware/cold_chain_esp32`) publishes this JSON every 3 s
 | `Time` | Minutes since the ESP32 booted | `elapsed_minutes` |
 | `Filename` | Sensor profile label (`2DT`) | `sensor_profile` |
 
-- **Alerts:** `is_alert` is set when the **chamber** temperature is outside 2–8 °C.
+- **Alerts:** `is_alert` is set when the **chamber** temperature is outside the normal range, 2–18 °C (`TEMP_MIN_C`, `TEMP_MAX_C`).
 - **Device ID:** the firmware sends none, so readings are stored under `MQTT_DEVICE_ID`
   (`VAULT_FRIDGE_01`).
 - **Time:** the reading time is the moment the backend receives it.
@@ -69,7 +69,7 @@ Check that readings arrive:
 
 ```bash
 docker compose logs -f subscriber    # "Stored reading id=... chamber=4.2 ambient=26.1 ..."
-docker compose logs -f predictor     # "collecting history, 45 of 120 minutes", then predictions
+docker compose logs -f predictor     # "product 5.1 °C, chamber in 15 min ... (5 min of live history)"
 ```
 
 ## Run outside Docker (for development)
@@ -94,7 +94,8 @@ API port and the MQTT data will be shared between two copies.
 ## The ML predictor
 
 `app/predictor.py` deploys the ML team's models from `ml/src/models` (`predict.py`, `features.py`,
-`saved_models/`). They are used as they are; the predictor only feeds them data. Every 5 minutes it:
+`saved_models/`, `data/warmup_seed.csv`). They are used as they are; the predictor only feeds them
+data. It runs once at start-up and then every 5 minutes. Each run:
 
 1. reads the last 12 hours of chamber and room readings,
 2. averages them into 5-minute rows, the sampling rate the models were trained on,
@@ -106,11 +107,15 @@ API port and the MQTT data will be shared between two copies.
 
 Rules:
 
-- **History needed:** the models need **2 hours of unbroken readings**. Until then, the dashboard
-  shows how much has been collected.
+- **No waiting:** the models use 2 hours of history. With less live history, `predict_latest()`
+  fills the rest from a 2-hour sample of the training data (`data/warmup_seed.csv`), so the first
+  forecast comes right after the first reading. These early forecasts are less certain; the
+  dashboard marks them as early until 2 hours of live readings exist.
+- **Fast start:** while a device has no forecast yet (for example just after booting), the
+  predictor retries every 30 s (`PREDICT_RETRY_S`) instead of every 5 minutes.
 - **Gaps:** a gap longer than 10 minutes restarts the history.
 - **Stale data:** nothing is predicted when the newest reading is more than 10 minutes old.
-- **Alert:** a prediction is flagged when any of its three values is outside 2–8 °C.
+- **Alert:** a prediction is flagged when any of its three values is outside the same range.
 - **Versions:** `scikit-learn` is pinned to 1.9.1, the version the models were saved with. If the
   ML team retrains with another version, update `requirements.txt` to match.
 

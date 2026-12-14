@@ -4,7 +4,7 @@ Web interface for monitoring the pharmaceutical refrigerator.
 
 ## What it shows
 
-- **Chamber temperature:** shown on a thermometer with the 2–8 °C safe range, with a plain
+- **Chamber temperature:** shown on a thermometer with the 2–18 °C normal range, with a plain
   "in range / too warm / too cold" message.
 - **Current conditions:** chamber humidity, room temperature and humidity, whether the last reading
   came over MQTT or the HTTP backup, and how long ago.
@@ -12,8 +12,8 @@ Web interface for monitoring the pharmaceutical refrigerator.
 - **ML forecast:**
   - the estimated product temperature now,
   - the chamber temperature in 15 and 30 minutes,
-  - before the first forecast, how much of the 2 hours of history the models need has been
-    collected.
+  - forecasts start with the first reading; until 2 hours of live readings exist they are marked
+    as early forecasts (the rest of the history comes from the training data).
 - **Charts for 15 min, 1 h, 6 h or 24 h:**
   - chamber temperature, with out-of-range points in red and the forecast as a dashed line,
   - room temperature,

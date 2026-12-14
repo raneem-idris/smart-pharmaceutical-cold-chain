@@ -60,5 +60,6 @@ class PredictionStatus(BaseModel):
     """Latest prediction, plus how much history the models have to work with."""
     prediction: Optional[PredictionRecord]
     history_minutes: int          # minutes of 5-minute history available in the last ML_HISTORY_HOURS
-    required_minutes: int         # history the models need before the first prediction
+    full_history_minutes: int     # live history the models use in full; forecasts made with less
+                                  # are completed from the training-data warm-up sample
     interval_seconds: int         # how often the predictor runs

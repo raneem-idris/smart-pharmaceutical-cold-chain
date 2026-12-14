@@ -29,7 +29,7 @@ By hand: `psql -U coldchain -d coldchain -f db/schema.sql`
 | elapsed_minutes | NUMERIC(10,2) | `Time`: minutes since the ESP32 booted |
 | sensor_profile | VARCHAR(16) | `Filename` sent by the firmware, e.g. `2DT` |
 | connection_type | VARCHAR(10) | `MQTT`, or `HTTP` for the firmware's fallback |
-| is_alert | BOOLEAN | TRUE when the chamber temperature is outside 2–8 °C |
+| is_alert | BOOLEAN | TRUE when the chamber temperature is outside the normal range (2–18 °C) |
 | recorded_at | TIMESTAMPTZ | Time the backend received the reading |
 
 Index: `(device_id, recorded_at DESC)` for "newest readings of one device".
@@ -42,11 +42,11 @@ Index: `(device_id, recorded_at DESC)` for "newest readings of one device".
 | device_id | VARCHAR(64) | |
 | predicted_at | TIMESTAMPTZ | When the models ran |
 | data_until | TIMESTAMPTZ | Newest reading the prediction is based on |
-| history_minutes | INTEGER | Minutes of 5-minute history the models saw (at least 120) |
+| history_minutes | INTEGER | Minutes of live 5-minute history the models saw (under 120 = an early forecast, completed from the training-data warm-up sample) |
 | product_temperature | NUMERIC(5,2) | Estimated temperature of the stored product now (°C) |
 | chamber_temperature_15m | NUMERIC(5,2) | Forecast chamber temperature in 15 minutes (°C) |
 | chamber_temperature_30m | NUMERIC(5,2) | Forecast chamber temperature in 30 minutes (°C) |
-| is_alert | BOOLEAN | Any of the three values outside 2–8 °C |
+| is_alert | BOOLEAN | Any of the three values outside the normal range |
 
 ## Size
 

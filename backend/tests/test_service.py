@@ -6,8 +6,8 @@ from app.schemas import FirmwareReading
 from app.service import is_out_of_range, save_reading, to_row
 
 
-@pytest.mark.parametrize("temp, alert", [(1.9, True), (2.0, False), (5.0, False), (8.0, False), (8.1, True)])
-def test_safe_range_is_2_to_8_degrees(temp, alert):
+@pytest.mark.parametrize("temp, alert", [(1.9, True), (2.0, False), (5.0, False), (17.9, False), (18.0, False), (18.1, True)])
+def test_normal_range_is_2_to_18_degrees(temp, alert):
     assert is_out_of_range(temp) is alert
 
 
@@ -31,7 +31,7 @@ def test_values_are_rounded_to_2_decimals(firmware_message):
     assert to_row(FirmwareReading.model_validate(firmware_message), "X", "MQTT")["temperature"] == 4.23
 
 
-@pytest.mark.parametrize("chamber, alert", [(1.5, True), (2.0, False), (8.0, False), (9.3, True)])
+@pytest.mark.parametrize("chamber, alert", [(1.5, True), (2.0, False), (18.0, False), (19.2, True)])
 def test_alert_uses_chamber_not_room_temperature(firmware_message, repo, chamber, alert):
     firmware_message["T_MS"] = chamber           # the room stays at 26.1 °C and must not trigger alerts
     stored = save_reading(FirmwareReading.model_validate(firmware_message), repo, "MQTT")

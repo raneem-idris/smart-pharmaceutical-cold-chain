@@ -474,21 +474,6 @@ code {
 .is-stale .forecast {
   opacity: 0.55;
 }
-.forecast-waiting p {
-  margin: 0 0 10px;
-}
-.progress {
-  height: 8px;
-  border-radius: 4px;
-  background: var(--frost);
-  border: 1px solid var(--line);
-  overflow: hidden;
-}
-.progress span {
-  display: block;
-  height: 100%;
-  background: var(--safe);
-}
 
 /* Table */
 .table-wrap {

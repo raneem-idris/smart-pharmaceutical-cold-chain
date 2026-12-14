@@ -17,7 +17,7 @@ function Value({ label, value, note }) {
   );
 }
 
-/** The ML models' latest output, or how much history they still need. */
+/** The ML models' latest output. */
 export default function Forecast({ status, error, now }) {
   if (error) {
     return <p className="muted">The forecast is unavailable while the backend can’t be reached.</p>;
@@ -26,25 +26,19 @@ export default function Forecast({ status, error, now }) {
     return <p className="muted">Loading the forecast…</p>;
   }
 
-  const { prediction, history_minutes: have, required_minutes: need } = status;
+  const { prediction, full_history_minutes: full } = status;
 
   if (!prediction) {
-    const pct = Math.min(100, Math.round((have / need) * 100));
     return (
-      <div className="forecast-waiting">
-        <p>
-          Collecting history: <strong>{Math.min(have, need)} of {need} minutes</strong>. The models need 2 hours of
-          unbroken readings before the first forecast.
-        </p>
-        <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={need} aria-valuenow={Math.min(have, need)}>
-          <span style={{ width: `${pct}%` }} />
-        </div>
-      </div>
+      <p className="muted">
+        Waiting for the first forecast. It appears within a minute of the first reading reaching the backend.
+      </p>
     );
   }
 
   const ageMin = (now - new Date(prediction.predicted_at).getTime()) / 60000;
   const stale = ageMin > FORECAST_STALE_MIN;
+  const early = prediction.history_minutes < full;
 
   return (
     <div className={stale ? "is-stale" : undefined}>
@@ -60,7 +54,9 @@ export default function Forecast({ status, error, now }) {
       <p className="muted forecast-meta">
         {stale
           ? `Forecast paused: no recent readings. Last forecast ${ago(prediction.predicted_at, now)}.`
-          : `Updated ${ago(prediction.predicted_at, now)} from ${prediction.history_minutes} minutes of readings.`}
+          : early
+            ? `Early forecast, updated ${ago(prediction.predicted_at, now)}: ${prediction.history_minutes} of ${full} minutes are live readings; the rest is filled in from the training data, so accuracy improves as history builds up.`
+            : `Updated ${ago(prediction.predicted_at, now)} from ${prediction.history_minutes} minutes of readings.`}
       </p>
     </div>
   );

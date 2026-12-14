@@ -55,7 +55,7 @@ def test_fallback_rejects_bad_reading(client, repo, firmware_message):
 def test_latest_and_history(client, firmware_message):
     assert client.get("/api/v1/telemetry/latest").json() is None
     client.post("/api/v1/telemetry/device", json=firmware_message)
-    firmware_message["T_MS"] = 9.0
+    firmware_message["T_MS"] = 19.0                  # above the 18 °C limit
     client.post("/api/v1/telemetry/device", json=firmware_message)
 
     latest = client.get("/api/v1/telemetry/latest").json()
@@ -72,7 +72,7 @@ def test_prediction_status_before_any_prediction(client, firmware_message):
     body = client.get("/api/v1/predictions/latest").json()
     assert body["prediction"] is None
     assert body["history_minutes"] == 5           # one 5-minute bin collected
-    assert body["required_minutes"] == config.ML_REQUIRED_MINUTES
+    assert body["full_history_minutes"] == config.ML_FULL_HISTORY_MINUTES
 
 
 def test_prediction_latest_and_history(client, repo):

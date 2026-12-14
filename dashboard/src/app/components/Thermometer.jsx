@@ -1,7 +1,7 @@
 import { SAFE_MAX_C, SAFE_MIN_C } from "../config.js";
 
 const SCALE_MIN = -4;
-const SCALE_MAX = 14;
+const SCALE_MAX = 20;
 const HEIGHT = 320;
 const TOP = 12;
 const BOTTOM = HEIGHT - 12;
